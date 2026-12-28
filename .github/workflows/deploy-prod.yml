@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       replaces:
-        description: 사이트가 이것(커밋과 배포 번호)일 때만 배포한다. content 가 쓴다. 사람은 비워 둔다
+        description: 사이트의 deploy.txt 가 이것일 때만 배포한다. content 가 쓴다. 사람은 비워 둔다
         type: string
         default: ""
 
@@ -16,6 +16,8 @@ jobs:
   version:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      held: ${{ steps.newest.outputs.held }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,6 +32,14 @@ jobs:
             echo "::error::$GITHUB_REF_NAME 은 main 에 합치지 않은 코드입니다"
             exit 1
           fi
+      - id: newest
+        name: 사람이 예전 버전으로 되돌리는가
+        env:
+          REPLACES: ${{ inputs.replaces }}
+        run: |
+          newest=$(git tag --sort=-v:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !found++')
+          if [ -z "$REPLACES" ] && [ "$GITHUB_REF_NAME" != "$newest" ]; then held=true; else held=false; fi
+          echo "held=$held" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: version
@@ -41,3 +51,4 @@ jobs:
     with:
       environment: prod
       replaces: ${{ inputs.replaces }}
+      held: ${{ needs.version.outputs.held == 'true' }}

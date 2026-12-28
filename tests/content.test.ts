@@ -54,12 +54,13 @@ describe("책", () => {
   it("차례에 없는 글로 가는 링크는 원본을, 있는 글로 가는 링크는 이 웹을 연다", async () => {
     const page = await handbook.readPage("harness/index");
     if (!page) throw new Error("harness/index 가 없다");
-    const markdown = "[밖](../domains/docs.md#규칙) [안](%69nstall.md#확인) [폴더 밖](../../README.md#bcode)";
-    const html = decodePath(renderToStaticMarkup(createElement(Article, { page: { ...page, markdown } })));
+    const markdown = "[밖](../domains/docs.md#규칙) [안](%69nstall.md#확인) [폴더 밖](../../C%23%20README.md#bcode)";
+    const raw = renderToStaticMarkup(createElement(Article, { page: { ...page, markdown } }));
+    const html = decodePath(raw);
     expect(html).toContain('href="https://github.com/ghingtae/tool-rust-blueprint-bcode/blob/main/Docs/domains/docs.md#규칙"');
     expect(html).toContain('href="/read/harness/install#확인"');
-    const outside = /href="([^"]+README[^"]+)"/.exec(html)?.[1] ?? "";
-    expect(new URL(outside).pathname).toBe("/ghingtae/tool-rust-blueprint-bcode/blob/main/README.md");
+    const outside = /href="([^"]+README[^"]+)"/.exec(raw)?.[1] ?? "";
+    expect(new URL(outside).pathname).toBe("/ghingtae/tool-rust-blueprint-bcode/blob/main/C%23%20README.md");
   });
 
   it.each(QUESTIONS)("질문 “$question”의 근거 절이 있다", async ({ source }) => {

@@ -9,9 +9,13 @@ on:
         type: string
         required: true
       replaces:
-        description: 사이트가 이것(커밋과 배포 번호)일 때만 배포한다. 비우면 보지 않는다
+        description: 사이트의 deploy.txt 가 이것일 때만 배포한다. 비우면 보지 않는다
         type: string
         default: ""
+      held:
+        description: 예전 버전으로 되돌리는 배포인가. 그러면 글을 저절로 공개하지 않는다
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,8 +35,10 @@ jobs:
       - run: npm run build -- --base=/${{ github.event.repository.name }}/
       # 배포한 뒤 사이트가 이 커밋으로 바뀌었는지 확인할 때 읽는다.
       - run: echo "$GITHUB_SHA" > dist/version.txt
-      # 같은 커밋을 다시 배포해도 달라지는 값
-      - run: echo "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > dist/deploy.txt
+      # content 가 읽는다. 같은 커밋을 다시 배포해도 번호는 달라진다.
+      - env:
+          HELD: ${{ inputs.held && ' held' || '' }}
+        run: echo "$GITHUB_SHA $GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT$HELD" > dist/deploy.txt
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
@@ -60,10 +66,9 @@ jobs:
           SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
           REPLACES: ${{ inputs.replaces }}
         run: |
-          live=$(curl -fsS --max-time 20 "$SITE/version.txt?$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")
-          deployed_by=$(curl -fsS --max-time 20 "$SITE/deploy.txt?$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" || true)
-          if [ "$live $deployed_by" != "$REPLACES" ]; then
-            echo "::error::그 사이 다른 버전이 배포됐습니다(지금: $live). 덮지 않습니다"
+          state=$(curl -fsS --max-time 20 "$SITE/deploy.txt?$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")
+          if [ "$state" != "$REPLACES" ]; then
+            echo "::error::그 사이 다른 버전이 배포됐습니다(지금: $state). 덮지 않습니다"
             exit 1
           fi
       - id: deployment
