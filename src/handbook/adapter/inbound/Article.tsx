@@ -17,7 +17,7 @@ function components(slug: string): Components {
     a({ href = "", children }) {
       const target = resolveLink(slug, href);
       if (!target) return <a href={href}>{children}</a>;
-      if (!isInBook(target.slug)) return <a href={sourcePath(target.slug, target.hash)}>{children}</a>;
+      if (!isInBook(target.slug, target.hash)) return <a href={sourcePath(target.slug, target.hash)}>{children}</a>;
       return <a href={target.slug === "index" ? homePath() : pagePath(target.slug, target.hash)}>{children}</a>;
     },
     img({ src, alt }) {

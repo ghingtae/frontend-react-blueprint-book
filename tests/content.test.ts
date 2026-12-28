@@ -32,15 +32,15 @@ describe("책", () => {
   it.each(slugs)("%s 를 읽고, 다른 글로 가는 링크가 모두 있는 글을 가리킨다", async (slug) => {
     const page = await handbook.readPage(slug);
     expect(page?.title).toBeTruthy();
-    for (const [, href = ""] of page?.markdown.matchAll(/\]\(([^)\s]+)\)/g) ?? []) {
+    for (const [, href = ""] of page?.markdown.matchAll(/\]\(([^)\s]+)(?:\s+["'(][^\n]*?["')])?\)/g) ?? []) {
       const target = resolveLink(slug, href);
       // Docs 폴더 밖의 파일은 여기에 없다. bcode 의 테스트가 본다.
       if (!target || target.slug.startsWith("../")) continue;
       // 차례에 없는 글은 원본(GitHub)을 연다. 원본에도 없으면 끊긴 링크다.
-      expect(isInBook(target.slug) || existsSync(`content/${target.slug}.md`), href).toBe(true);
+      expect(isInBook(target.slug, target.hash) || existsSync(`content/${target.slug}.md`), href).toBe(true);
       const hash = decodePath(target.hash);
       if (!hash) continue;
-      if (!isInBook(target.slug)) {
+      if (!isInBook(target.slug, target.hash)) {
         const source = readFileSync(`content/${target.slug}.md`, "utf8");
         const html = renderToStaticMarkup(createElement(ReactMarkdown, { rehypePlugins: [rehypeSlug], remarkPlugins: [remarkGfm] }, source));
         expect([...html.matchAll(/<h[1-6] id="([^"]+)"/g)].map(([, id]) => id), href).toContain(hash);
@@ -54,11 +54,12 @@ describe("책", () => {
   it("차례에 없는 글로 가는 링크는 원본을, 있는 글로 가는 링크는 이 웹을 연다", async () => {
     const page = await handbook.readPage("harness/index");
     if (!page) throw new Error("harness/index 가 없다");
-    const markdown = "[밖](../domains/docs.md#규칙) [안](%69nstall.md#확인) [폴더 밖](../../C%23%20README.md#bcode)";
+    const markdown = "[밖](../domains/docs.md#규칙) [안](%69nstall.md#확인) [첫 글의 절](../index.md#순서) [폴더 밖](../../C%23%20README.md#bcode)";
     const raw = renderToStaticMarkup(createElement(Article, { page: { ...page, markdown } }));
     const html = decodePath(raw);
     expect(html).toContain('href="https://github.com/ghingtae/tool-rust-blueprint-bcode/blob/main/Docs/domains/docs.md#규칙"');
     expect(html).toContain('href="/read/harness/install#확인"');
+    expect(html).toContain('/blob/main/Docs/index.md#순서"');
     const outside = /href="([^"]+README[^"]+)"/.exec(raw)?.[1] ?? "";
     expect(new URL(outside).pathname).toBe("/ghingtae/tool-rust-blueprint-bcode/blob/main/C%23%20README.md");
   });

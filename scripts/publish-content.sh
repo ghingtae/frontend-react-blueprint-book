@@ -31,6 +31,7 @@ state=$(curl -fsS --max-time 20 "${SITE%/}/deploy.txt?$RANDOM$RANDOM") || stop "
 if [[ "$state" = *" held" ]]; then
   stop "사람이 사이트를 예전 버전으로 되돌려 두었습니다. 문제를 고친 새 버전을 deploy-prod 로 직접 배포하면 다시 저절로 공개합니다"
 fi
+[[ "$state" =~ ^[0-9a-f]{40}\ [0-9]+-[0-9]+$ ]] || stop "사이트의 배포 기록을 알아볼 수 없습니다: $state"
 live=${state%% *}
 git fetch -q --tags origin main
 git rev-parse -q --verify "$live^{commit}" >/dev/null || stop "사이트가 말하는 커밋을 모릅니다: $live"

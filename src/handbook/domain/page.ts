@@ -97,9 +97,9 @@ export function resolveLink(fromSlug: string, href: string): { slug: string; has
   return { slug: segments.join("/"), hash };
 }
 
-/** 차례에 있는 글인가. 첫 화면(index)도 웹 안에 있다. 차례에 없는 글은 bcode 레포를 고치는 사람이 읽는 것이다. */
-export function isInBook(slug: string): boolean {
-  return slug === "index" || groupOf(slug) !== null;
+/** 차례에 있는 글인가. 첫 화면(index)도 웹 안에 있지만 그 글의 절은 화면에 없다. 차례에 없는 글은 bcode 레포를 고치는 사람이 읽는 것이다. */
+export function isInBook(slug: string, hash = ""): boolean {
+  return (slug === "index" && !hash) || groupOf(slug) !== null;
 }
 
 /** 접어 둔 요약의 절 주소. */
