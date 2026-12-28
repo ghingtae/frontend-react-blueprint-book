@@ -1,0 +1,69 @@
+name: content
+
+# bcode 의 main 에 글이 올라가면 저절로 가져와 공개한다. bcode 의 book.yml 이 부른다. 손으로 실행해도 된다.
+# 화면 코드의 배포는 여기서 하지 않는다. main 에 아직 배포하지 않은 코드가 있으면 멈춘다.
+on:
+  repository_dispatch:
+    types: [book]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 글을 가져올 bcode 커밋. 비우면 main 이다
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+# 차례로 하나씩 돈다. queue 가 없으면 새로 온 실행이 기다리던 실행을 밀어내 글이 빠진다.
+concurrency:
+  group: content
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 글 가져오기
+        env:
+          # bcode 가 배포한 버전의 글인지 확인하고 보낸 커밋. 손으로 실행하면 적은 것, 비웠으면 main 이다.
+          COMMIT: ${{ github.event.client_payload.commit || inputs.commit || 'main' }}
+        run: |
+          # 어느 글이 더 새것인지 견주려고 이력까지 받는다.
+          git clone -q -b main https://github.com/ghingtae/tool-rust-blueprint-bcode "$RUNNER_TEMP/bcode"
+          git -C "$RUNNER_TEMP/bcode" checkout -q --detach "$COMMIT"
+          if ! git -C "$RUNNER_TEMP/bcode" merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::bcode 의 main 에 합치지 않은 글입니다: $COMMIT"
+            exit 1
+          fi
+          npm run content -- "$RUNNER_TEMP/bcode"
+      - name: 픽셀 글꼴에 없는 글자 더하기
+        run: |
+          if python3 scripts/subset-fonts.py --check; then exit 0; fi
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q fonttools
+          cd "$RUNNER_TEMP"
+          npm pack --silent galmuri@2.40.3
+          tar -xzf galmuri-2.40.3.tgz
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/venv/bin/python" scripts/subset-fonts.py "$RUNNER_TEMP/package/dist"
+      - run: npm test
+      - run: npm run build
+      - name: 합치고 배포하기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: bash scripts/publish-content.sh "$RUNNER_TEMP/bcode"

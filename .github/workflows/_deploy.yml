@@ -8,6 +8,10 @@ on:
         description: 배포할 환경. 지금은 prod 하나다
         type: string
         required: true
+      replaces:
+        description: 사이트의 deploy.txt 가 이것일 때만 배포한다. 비우면 보지 않는다
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -27,9 +31,12 @@ jobs:
       - run: npm run build -- --base=/${{ github.event.repository.name }}/
       # 배포한 뒤 사이트가 이 커밋으로 바뀌었는지 확인할 때 읽는다.
       - run: echo "$GITHUB_SHA" > dist/version.txt
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-artifact@v4
         with:
+          name: dist
           path: dist
+          if-no-files-found: error
+          overwrite: true
 
   deploy:
     needs: build
@@ -47,8 +54,28 @@ jobs:
       name: ${{ inputs.environment }}
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: ${{ runner.temp }}/dist
+      # 배포는 한 번에 하나만 하므로 여기서 본 사이트가 배포할 때까지 바뀌지 않는다.
+      - name: 배포 기록 남기기
+        env:
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          REPLACES: ${{ inputs.replaces }}
+        run: bash scripts/deploy-record.sh > "$RUNNER_TEMP/dist/deploy.txt"
+      # 다시 실행하면 같은 이름의 것이 둘이 되어 배포하지 못하므로 이름을 달리한다.
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          name: pages-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dist
       - id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: pages-${{ github.run_attempt }}
       - name: 사이트가 이 커밋으로 바뀌었는가
         env:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}

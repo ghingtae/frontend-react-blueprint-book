@@ -3,8 +3,8 @@ import Markdown, { type Components } from "react-markdown";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import FIGURE_SIZES from "@/handbook/adapter/inbound/figureSizes.json";
-import { figurePath, homePath, pagePath } from "@/handbook/adapter/inbound/links";
-import { type Page, resolveLink } from "@/handbook/domain/page";
+import { figurePath, homePath, pagePath, sourcePath } from "@/handbook/adapter/inbound/links";
+import { isInBook, type Page, resolveLink } from "@/handbook/domain/page";
 import { CodeBlock } from "@/shared/ui/CodeBlock";
 
 /** 다크에서 뒤집어 보일 선 그림인가. 토큰 그림에는 실제 색 견본이 있어 뒤집으면 내용이 틀린다. */
@@ -17,6 +17,7 @@ function components(slug: string): Components {
     a({ href = "", children }) {
       const target = resolveLink(slug, href);
       if (!target) return <a href={href}>{children}</a>;
+      if (!isInBook(target.slug, target.hash)) return <a href={sourcePath(target.slug, target.hash)}>{children}</a>;
       return <a href={target.slug === "index" ? homePath() : pagePath(target.slug, target.hash)}>{children}</a>;
     },
     img({ src, alt }) {
