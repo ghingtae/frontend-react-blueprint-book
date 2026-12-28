@@ -30,9 +30,22 @@ until_true no_deploy_running
 live=$(on_site) || stop "사이트의 버전을 읽지 못했습니다"
 git rev-parse -q --verify "$live^{commit}" >/dev/null || stop "사이트가 말하는 커밋을 모릅니다: $live"
 
+# 사람이 되돌린 것을 다시 공개하지 않는다. 지금 사이트보다 뒤의 커밋이 공개된 적이 있으면 되돌린 것이다.
+shipped=$(gh run list --workflow deploy-prod.yml --status success --limit 200 --json headSha --jq '.[].headSha')
+for sha in $shipped; do
+  if [ "$sha" != "$live" ] && git merge-base --is-ancestor "$live" "$sha"; then
+    stop "사람이 사이트를 예전 버전으로 되돌려 두었습니다. 문제를 고친 새 버전을 deploy-prod 로 직접 배포하면 다시 저절로 공개합니다"
+  fi
+done
+
+bot="41898282+github-actions[bot]@users.noreply.github.com"
+# 글꼴처럼 글을 가져올 때 바뀌는 파일도 사람이 고쳤으면 사람이 배포한다.
 only_content_since_live() {
-  git diff --quiet "$live" "$1" -- "${code[@]}" ||
-    stop "main 에 아직 공개하지 않은 화면 코드가 있습니다. 버전 태그를 붙여 deploy-prod 로 배포한 뒤 content 를 다시 실행합니다"
+  local authors
+  authors=$(git log --no-merges --format=%ae "$live..$1")
+  if ! git diff --quiet "$live" "$1" -- "${code[@]}" || [ -n "$(awk -v bot="$bot" 'NF && $0 != bot' <<<"$authors")" ]; then
+    stop "main 에 아직 공개하지 않은 사람의 변경이 있습니다. 버전 태그를 붙여 deploy-prod 로 배포한 뒤 content 를 다시 실행합니다"
+  fi
 }
 
 git add -- "${paths[@]}"
@@ -43,11 +56,15 @@ only_content_since_live HEAD
 branch="content/$source-${GITHUB_RUN_ID:-0}-${GITHUB_RUN_ATTEMPT:-0}"
 release=$(git rev-parse HEAD)
 if ! git diff --cached --quiet; then
-  git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "bcode $source 의 글로 바꾼다"
+  git -c user.name="github-actions[bot]" -c user.email="$bot" commit -q -m "bcode $source 의 글로 바꾼다"
   head=$(git rev-parse HEAD)
   git push -q origin "$head:refs/heads/$branch"
   url=$(gh pr create --base main --head "$branch" --title "bcode $source 의 글로 바꾼다" --body "bcode $source 의 글입니다. content 워크플로가 테스트와 빌드를 통과한 뒤 만들었습니다.")
-  gh pr merge "$url" --merge --match-head-commit "$head"
+  if ! gh pr merge "$url" --merge --match-head-commit "$head"; then
+    # 다시 실행하면 새로 만들므로 남겨 두지 않는다.
+    gh pr close "$url" --delete-branch || true
+    stop "PR 을 합치지 못했습니다: $url"
+  fi
   release=$(gh pr view "$url" --json mergeCommit --jq .mergeCommit.oid)
   git fetch -q origin main
   # 그 사이 화면 코드가 먼저 합쳐졌으면 함께 나가지 않게 멈춘다.

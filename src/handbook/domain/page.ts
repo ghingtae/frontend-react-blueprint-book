@@ -81,7 +81,8 @@ export function resolveLink(fromSlug: string, href: string): { slug: string; has
   if (!path.endsWith(".md")) return null;
   const segments = fromSlug.split("/").slice(0, -1);
   for (const part of path.slice(0, -3).split("/")) {
-    if (part === "..") segments.pop();
+    // Docs 폴더 밖(../README)이면 .. 을 남긴다.
+    if (part === ".." && segments.length > 0 && segments.at(-1) !== "..") segments.pop();
     else if (part !== ".") segments.push(part);
   }
   return { slug: segments.join("/"), hash };

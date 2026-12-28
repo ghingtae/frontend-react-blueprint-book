@@ -34,13 +34,14 @@ describe("책", () => {
     expect(page?.title).toBeTruthy();
     for (const [, href = ""] of page?.markdown.matchAll(/\]\(([^)\s]+)\)/g) ?? []) {
       const target = resolveLink(slug, href);
-      if (!target) continue;
+      // Docs 폴더 밖의 파일은 여기에 없다. bcode 의 테스트가 본다.
+      if (!target || target.slug.startsWith("../")) continue;
       // 차례에 없는 글은 원본(GitHub)을 연다. 원본에도 없으면 끊긴 링크다.
-      expect(isInBook(target.slug) || existsSync(`content/${target.slug}.md`), href).toBe(true);
+      expect(isInBook(target.slug) || existsSync(`content/${decodePath(target.slug)}.md`), href).toBe(true);
       const hash = decodePath(target.hash);
       if (!hash) continue;
       if (!isInBook(target.slug)) {
-        const source = readFileSync(`content/${target.slug}.md`, "utf8");
+        const source = readFileSync(`content/${decodePath(target.slug)}.md`, "utf8");
         const html = renderToStaticMarkup(createElement(ReactMarkdown, { rehypePlugins: [rehypeSlug], remarkPlugins: [remarkGfm] }, source));
         expect([...html.matchAll(/<h[1-6] id="([^"]+)"/g)].map(([, id]) => id), href).toContain(hash);
         continue;
@@ -53,10 +54,12 @@ describe("책", () => {
   it("차례에 없는 글로 가는 링크는 원본을, 있는 글로 가는 링크는 이 웹을 연다", async () => {
     const page = await handbook.readPage("harness/index");
     if (!page) throw new Error("harness/index 가 없다");
-    const markdown = "[밖](../domains/docs.md#규칙) [안](install.md#확인)";
+    const markdown = "[밖](../domains/docs.md#규칙) [안](install.md#확인) [폴더 밖](../../README.md#bcode)";
     const html = decodePath(renderToStaticMarkup(createElement(Article, { page: { ...page, markdown } })));
     expect(html).toContain('href="https://github.com/ghingtae/tool-rust-blueprint-bcode/blob/main/Docs/domains/docs.md#규칙"');
     expect(html).toContain('href="/read/harness/install#확인"');
+    const outside = /href="([^"]+README[^"]+)"/.exec(html)?.[1] ?? "";
+    expect(new URL(outside).pathname).toBe("/ghingtae/tool-rust-blueprint-bcode/blob/main/README.md");
   });
 
   it.each(QUESTIONS)("질문 “$question”의 근거 절이 있다", async ({ source }) => {
