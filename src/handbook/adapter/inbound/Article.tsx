@@ -48,6 +48,17 @@ function components(slug: string): Components {
   };
 }
 
+type HtmlNode = { type: string; value?: string; children?: HtmlNode[] };
+
+/** 그대로 두면 react-markdown 이 주석을 글자로 그린다. 코드 안의 주석은 raw 가 아니라서 남는다. */
+function hideComments() {
+  const hide = (node: HtmlNode) => {
+    if (node.type === "raw") node.value = node.value?.replaceAll(/<!--[\s\S]*?-->/g, "") ?? "";
+    node.children?.forEach(hide);
+  };
+  return hide;
+}
+
 type HeadingNode = { type: string; properties?: Record<string, unknown>; children?: unknown[] };
 
 /** 제목마다 원래 책의 절 주소로도 찾아오게 빈 표식을 붙인다. */
@@ -65,7 +76,7 @@ function bookAnchors(sections: Page["sections"]) {
 /** 읽는 절이 바뀔 때마다 다시 그리면 표와 코드의 초점과 가로 스크롤이 풀린다. 글이 바뀔 때만 그린다. */
 export const Article = memo(function Article({ page }: { page: Page }) {
   return (
-    <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSlug, bookAnchors(page.sections)]} components={components(page.slug)}>
+    <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[hideComments, rehypeSlug, bookAnchors(page.sections)]} components={components(page.slug)}>
       {page.markdown}
     </Markdown>
   );

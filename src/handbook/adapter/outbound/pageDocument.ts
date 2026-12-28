@@ -7,6 +7,7 @@ const RULES_MARK = "<!-- rules.toml -->";
 
 function plain(markdown: string): string {
   return markdown
+    .replaceAll(/<!--[\s\S]*?-->/g, "")
     .replaceAll(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replaceAll(/[*`]|\|/g, " ")
     .replaceAll(/\s+/g, " ")
@@ -81,19 +82,14 @@ function unfoldDetails(markdown: string): string {
   );
 }
 
-/** 줄 첫머리의 주석을 걷어낸다. 화면은 주석을 글자로 그린다. 코드 상자 안의 것은 글의 내용이라 둔다. 줄은 남겨야 앞뒤 글이 붙지 않는다. */
-function withoutComments(markdown: string): string {
-  return markdown.replaceAll(/^ *(`{3,}|~{3,})[\s\S]*?^ *\1|^ {0,3}<!--[\s\S]*?-->[ \t]*/gm, (found, fence?: string) => (fence ? found : ""));
-}
-
 export function parsePage(slug: string, raw: string, rulesToml: string): Page {
   const front = /^---\n([\s\S]*?)\n---\n/.exec(raw);
   const meta: unknown = front ? parseYaml(front[1] ?? "") : {};
   const field = (key: string) => String(Reflect.get(Object(meta), key) ?? "").trim();
   let markdown = unfoldDetails(raw.slice(front?.[0].length ?? 0));
   if (markdown.includes(RULES_MARK)) markdown = markdown.replace(RULES_MARK, () => rulesMarkdown(rulesToml));
-  markdown = withoutComments(markdown);
-  const heading = /^\s*# (.+)\n/.exec(markdown);
+  // bcode 가 만든 글은 주석으로 시작한다.
+  const heading = /^(?:\s|<!--[\s\S]*?-->)*# (.+)\n/.exec(markdown);
   if (heading) markdown = markdown.slice(heading[0].length);
   const title = field("title") || plain(heading?.[1] ?? slug);
   return {

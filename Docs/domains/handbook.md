@@ -20,7 +20,7 @@
 | 폴더를 가리키는 주소는 그 폴더의 `index` 글이다 | `src/handbook/domain/page.ts` |
 | 글 안의 상대 링크는 `.md` 로 끝날 때만 책의 글로 본다. 바깥 주소와 같은 글 안의 링크는 그대로 둔다 | `src/handbook/domain/page.ts` |
 | 차례에 없는 글을 가리키는 링크는 bcode 레포의 원본을 연다. 새 글이 생겨도 차례에 넣기 전까지 그렇게 보인다 | `src/handbook/domain/page.ts` |
-| 줄 첫머리에 적은 HTML 주석은 보이지 않는다. 글 중간에 적은 것과 코드로 보여 주는 것은 그대로 보인다 | `src/handbook/adapter/outbound/pageDocument.ts` |
+| 글에 적은 HTML 주석은 보이지 않는다. 코드로 보여 주는 주석은 그대로 보인다 | `src/handbook/adapter/inbound/Article.tsx` |
 | 없는 글은 오류가 아니라 "없음"(`null`)이다 | `src/handbook/application/pageSourcePort.ts` |
 | 찾기는 적은 낱말이 모두 들어 있어야 나온다. 절은 글 이름의 도움을 받지만 낱말 하나는 스스로 담고 있어야 한다 | `src/handbook/domain/search.ts` |
 | 제목에 든 것이 본문에 든 것보다 앞에 나오고, 많아도 12개까지 보인다 | `src/handbook/domain/search.ts` |
