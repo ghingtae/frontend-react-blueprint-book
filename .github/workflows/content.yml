@@ -49,4 +49,5 @@ jobs:
       - name: 합치고 배포하기
         env:
           GH_TOKEN: ${{ github.token }}
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: bash scripts/publish-content.sh "$(git -C "$RUNNER_TEMP/bcode" rev-parse --short HEAD)"

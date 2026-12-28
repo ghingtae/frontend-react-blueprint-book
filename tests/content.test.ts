@@ -1,4 +1,5 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
+import GithubSlugger from "github-slugger";
 import { describe, expect, it } from "vitest";
 import { LAYERS } from "@/architecture/domain/place";
 import { filesIn, LANGUAGES } from "@/architecture/domain/structure";
@@ -32,6 +33,12 @@ describe("책", () => {
       // 차례에 없는 글은 원본(GitHub)을 연다. 원본에도 없으면 끊긴 링크다.
       expect(isInBook(target.slug) || existsSync(`content/${target.slug}.md`), href).toBe(true);
       if (!target.hash) continue;
+      if (!isInBook(target.slug)) {
+        const slugger = new GithubSlugger();
+        const headings = [...readFileSync(`content/${target.slug}.md`, "utf8").replaceAll(/^```[\s\S]*?^```/gm, "").matchAll(/^#{1,6} (.+)$/gm)];
+        expect(headings.map(([, title = ""]) => slugger.slug(title.replaceAll("`", ""))), href).toContain(target.hash);
+        continue;
+      }
       const sections = (await handbook.readPage(target.slug))?.sections ?? [];
       expect(sections.flatMap((section) => [section.id, section.bookId]), href).toContain(target.hash);
     }
