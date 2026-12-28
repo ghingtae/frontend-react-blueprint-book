@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { decodePath } from "@/handbook/adapter/inbound/links";
+import { decodePath } from "@/handbook/domain/page";
 import type { Handbook } from "@/handbook/application/handbook";
 import type { Page } from "@/handbook/domain/page";
 
