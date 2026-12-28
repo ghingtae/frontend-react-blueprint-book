@@ -84,6 +84,9 @@ describe("책", () => {
     // 코드로 보여 주는 주석은 글의 내용이다.
     expect(page.markdown).toContain("`<!-- 글자 -->`");
     expect(page.markdown).toContain(code);
+    expect(parsePage("x", "    <!-- 예시 -->\n", "").markdown).toContain("<!-- 예시 -->");
+    // 붙으면 앞 글이 제목이 된다.
+    expect(parsePage("x", "본문\n<!-- 메모 -->\n---\n", "").markdown).toBe("본문\n\n---\n");
   });
 
   // 차례에 없는 글도 주소로 열린다.
@@ -91,6 +94,7 @@ describe("책", () => {
     const page = await handbook.readPage(slug);
     expect(page?.title).toBeTruthy();
     expect(page?.title).not.toBe(slug);
+    expect(page?.title).not.toContain("<!--");
     const shown = renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm], components: { code: () => null } }, page?.markdown ?? ""));
     expect(shown).not.toContain("&lt;!--");
   });

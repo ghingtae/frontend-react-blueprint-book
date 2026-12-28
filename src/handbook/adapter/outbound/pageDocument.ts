@@ -81,9 +81,9 @@ function unfoldDetails(markdown: string): string {
   );
 }
 
-/** 줄 첫머리의 주석을 걷어낸다. 화면은 주석을 글자로 그린다. 코드 상자 안의 것은 글의 내용이라 둔다. */
+/** 줄 첫머리의 주석을 걷어낸다. 화면은 주석을 글자로 그린다. 코드 상자 안의 것은 글의 내용이라 둔다. 줄은 남겨야 앞뒤 글이 붙지 않는다. */
 function withoutComments(markdown: string): string {
-  return markdown.replaceAll(/^ *(`{3,}|~{3,})[\s\S]*?^ *\1|^ *<!--[\s\S]*?-->[ \t]*\n?/gm, (found, fence?: string) => (fence ? found : ""));
+  return markdown.replaceAll(/^ *(`{3,}|~{3,})[\s\S]*?^ *\1|^ {0,3}<!--[\s\S]*?-->[ \t]*/gm, (found, fence?: string) => (fence ? found : ""));
 }
 
 export function parsePage(slug: string, raw: string, rulesToml: string): Page {
