@@ -87,6 +87,8 @@ export function parsePage(slug: string, raw: string, rulesToml: string): Page {
   const field = (key: string) => String(Reflect.get(Object(meta), key) ?? "").trim();
   let markdown = unfoldDetails(raw.slice(front?.[0].length ?? 0));
   if (markdown.includes(RULES_MARK)) markdown = markdown.replace(RULES_MARK, () => rulesMarkdown(rulesToml));
+  // bcode 가 만든 글은 주석으로 시작한다. 그대로 두면 제목을 찾지 못하고 주석이 글자로 보인다.
+  markdown = markdown.replace(/^(?:(?:[ \t]*\n)* {0,3}<!--[\s\S]*?-->)+/, "");
   const heading = /^\s*# (.+)\n/.exec(markdown);
   if (heading) markdown = markdown.slice(heading[0].length);
   const title = field("title") || plain(heading?.[1] ?? slug);
