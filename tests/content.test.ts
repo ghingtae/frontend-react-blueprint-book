@@ -1,5 +1,9 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
-import GithubSlugger from "github-slugger";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ReactMarkdown from "react-markdown";
+import rehypeSlug from "rehype-slug";
+import remarkGfm from "remark-gfm";
 import { describe, expect, it } from "vitest";
 import { LAYERS } from "@/architecture/domain/place";
 import { filesIn, LANGUAGES } from "@/architecture/domain/structure";
@@ -34,9 +38,9 @@ describe("책", () => {
       expect(isInBook(target.slug) || existsSync(`content/${target.slug}.md`), href).toBe(true);
       if (!target.hash) continue;
       if (!isInBook(target.slug)) {
-        const slugger = new GithubSlugger();
-        const headings = [...readFileSync(`content/${target.slug}.md`, "utf8").replaceAll(/^```[\s\S]*?^```/gm, "").matchAll(/^#{1,6} (.+)$/gm)];
-        expect(headings.map(([, title = ""]) => slugger.slug(title.replaceAll("`", ""))), href).toContain(target.hash);
+        const source = readFileSync(`content/${target.slug}.md`, "utf8");
+        const html = renderToStaticMarkup(createElement(ReactMarkdown, { rehypePlugins: [rehypeSlug], remarkPlugins: [remarkGfm] }, source));
+        expect([...html.matchAll(/<h[1-6] id="([^"]+)"/g)].map(([, id]) => id), href).toContain(target.hash);
         continue;
       }
       const sections = (await handbook.readPage(target.slug))?.sections ?? [];

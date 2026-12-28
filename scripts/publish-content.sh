@@ -10,8 +10,23 @@ code=(. "${paths[@]/#/:(exclude)}")
 
 stop() { echo "::error::$1"; exit 1; }
 
+on_site() { curl -fsS --max-time 20 "${SITE%/}/version.txt?$RANDOM$RANDOM"; }
+# 배포 가운데 조건 $1 에 맞는 것의 수
+deploys() { gh run list --workflow deploy-prod.yml --limit 50 --json status,conclusion,headSha --jq "map(select($1)) | length"; }
+# $1 이 될 때까지 기다린다. 배포 하나는 길어야 45분이다.
+until_true() {
+  for _ in $(seq 180); do
+    if "$@"; then return 0; fi
+    sleep "${PAUSE:-15}"
+  done
+  stop "배포가 끝나지 않습니다. deploy-prod 의 기록을 보고 content 를 다시 실행합니다"
+}
+no_deploy_running() { local running; running=$(deploys '.status != "completed"') || return 1; [ "$running" = 0 ]; }
+
+# 도는 배포가 있으면 끝난 뒤의 사이트를 봐야 한다.
+until_true no_deploy_running
 # 태그가 있어도 배포하지 않았거나 되돌렸을 수 있다. 사이트가 말하는 커밋만 믿는다.
-live=$(curl -fsS --max-time 20 "${SITE%/}/version.txt?$RANDOM$RANDOM") || stop "사이트의 버전을 읽지 못했습니다"
+live=$(on_site) || stop "사이트의 버전을 읽지 못했습니다"
 git rev-parse -q --verify "$live^{commit}" >/dev/null || stop "사이트가 말하는 커밋을 모릅니다: $live"
 
 only_content_since_live() {
@@ -41,21 +56,40 @@ if ! git diff --cached --quiet; then
   only_content_since_live "$release"
 fi
 
+# 배포할 수 있는 이름(v1.2.3)의 태그 가운데 가장 높은 것
+versions() { awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !found++'; }
+started=""
 if git diff --quiet "$live" "$release" -- "${paths[@]}"; then
   echo "사이트의 글이 이미 최신입니다"
 else
-  version=$(git tag --points-at "$release" --list 'v*' --sort=-v:refname | head -n 1)
+  version=$(git tag --points-at "$release" --sort=-v:refname | versions)
   if [ -z "$version" ]; then
-    last=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
+    last=$(git tag --sort=-v:refname | versions)
     [[ "$last" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || stop "버전 태그를 읽지 못했습니다: ${last:-없음}"
     version="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
     git push -q origin "$release:refs/tags/$version"
   fi
+  failed=".headSha == \"$release\" and .status == \"completed\" and .conclusion != \"success\""
+  before=$(deploys "$failed")
   gh workflow run deploy-prod.yml --ref "$version"
+  started=1
   echo "$version 배포를 시작했습니다" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 fi
 
 git fetch -q origin develop
-if ! git diff --quiet FETCH_HEAD "$release" -- "${paths[@]}"; then
+if ! git merge-base --is-ancestor "$release" FETCH_HEAD && ! git diff --quiet FETCH_HEAD "$release" -- "${paths[@]}"; then
   pull_request develop "$branch-develop" "$release"
+fi
+
+# 공개된 것을 보고 끝낸다. 다음 실행은 그 뒤에 시작하므로 옛 글이 나중에 덮지 않는다.
+published() {
+  if [ "$(on_site)" = "$release" ]; then return 0; fi
+  local now
+  now=$(deploys "$failed") || return 1
+  if [ "$now" -gt "$before" ]; then stop "$version 배포가 실패했습니다. 사이트는 옛 글 그대로입니다. 원인을 고치고 content 를 다시 실행합니다"; fi
+  return 1
+}
+if [ -n "$started" ]; then
+  until_true published
+  echo "사이트가 새 글로 바뀌었습니다"
 fi
