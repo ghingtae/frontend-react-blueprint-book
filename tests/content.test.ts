@@ -33,8 +33,10 @@ describe("책", () => {
     const page = await handbook.readPage(slug);
     expect(page?.title).toBeTruthy();
     // 코드 안의 예시를 빼고 참조형 링크를 넣으려고, 화면처럼 그린 것에서 찾는다.
-    const drawn = renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm] }, page?.markdown ?? ""));
-    for (const [, href = ""] of drawn.matchAll(/<a href="([^"]*)"/g)) {
+    const links: string[] = [];
+    const a = ({ href = "" }) => (links.push(href), null);
+    renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm], components: { a } }, page?.markdown ?? ""));
+    for (const href of links) {
       const target = resolveLink(slug, href);
       // Docs 폴더 밖의 파일은 여기에 없다. bcode 의 테스트가 본다.
       if (!target || target.slug.startsWith("../")) continue;

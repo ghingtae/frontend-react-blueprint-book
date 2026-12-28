@@ -2,11 +2,15 @@
 # 가져온 글을 PR 로 main 에 합치고, 버전 태그로 배포한다. content.yml 이 부른다.
 # develop 에는 넣지 않는다. 다음 버전을 낼 때 release 브랜치에서 main 을 합쳐 화면 코드와 함께 시험한다.
 # 단계마다 지금 상태를 보고 빠진 것만 한다. 중간에 멈췄으면 다시 실행하면 이어진다.
-#   SITE=<공개 주소> bash scripts/publish-content.sh <글을 가져온 bcode 커밋>
+#   SITE=<공개 주소> bash scripts/publish-content.sh <글을 가져온 bcode 폴더. 이력이 있어야 한다>
 set -euo pipefail
-source="$1"
+bcode="$1"
+commit=$(git -C "$bcode" rev-parse HEAD)
+source=${commit:0:7}
+# 지금 글을 가져온 bcode 커밋을 적어 두는 파일
+record=bcode-commit.txt
 # 글을 가져올 때 바뀌는 자리. 이 밖의 것은 화면 코드이고 사람이 배포한다.
-paths=(content public/figures src/handbook/adapter/inbound/figureSizes.json src/shared/ui/fonts)
+paths=(content public/figures src/handbook/adapter/inbound/figureSizes.json src/shared/ui/fonts "$record")
 code=(. "${paths[@]/#/:(exclude)}")
 
 stop() { echo "::error::$1"; exit 1; }
@@ -38,9 +42,18 @@ git rev-parse -q --verify "$live^{commit}" >/dev/null || stop "사이트가 말�
 
 # 준비하는 동안 사람이 main 에 합쳤으면 지금 가져온 글은 옛 코드에서 시험한 것이다.
 if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
-  gh workflow run content.yml --ref main
+  gh workflow run content.yml --ref main -f commit="$commit"
   echo "그 사이 main 이 바뀌어 처음부터 다시 합니다"
   exit 0
+fi
+
+# 옛 실행을 다시 돌리면 옛 글을 가져온다. 이미 공개한 새 글을 덮지 않는다.
+if [ -f "$record" ]; then
+  before=$(cat "$record")
+  if [ "$before" != "$commit" ] && git -C "$bcode" merge-base --is-ancestor "$commit" "$before"; then
+    echo "main 에 이미 더 새 글($before)이 있어 넘어갑니다"
+    exit 0
+  fi
 fi
 
 bot="41898282+github-actions[bot]@users.noreply.github.com"
@@ -61,7 +74,12 @@ only_content_since_live() {
   fi
 }
 
-git add -- "${paths[@]}"
+git add -- "${paths[@]/#$record/content}"
+# 글이 그대로면 적지 않는다. 커밋 번호만 바뀌었다고 배포하지 않는다.
+if ! git diff --cached --quiet; then
+  echo "$commit" >"$record"
+  git add -- "$record"
+fi
 others="$(git diff HEAD --name-only -- "${code[@]}")$(git ls-files --others --exclude-standard)"
 [ -z "$others" ] || stop "글이 아닌 파일이 바뀌었습니다: $others"
 only_content_since_live HEAD

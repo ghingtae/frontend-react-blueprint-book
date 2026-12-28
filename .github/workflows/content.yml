@@ -6,6 +6,11 @@ on:
   repository_dispatch:
     types: [book]
   workflow_dispatch:
+    inputs:
+      commit:
+        description: 글을 가져올 bcode 커밋. 비우면 main 이다
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -32,12 +37,12 @@ jobs:
       - run: npm ci
       - name: 글 가져오기
         env:
-          # bcode 가 배포한 버전의 글인지 확인하고 보낸 커밋. 손으로 실행하면 main 이다.
-          COMMIT: ${{ github.event.client_payload.commit || 'main' }}
+          # bcode 가 배포한 버전의 글인지 확인하고 보낸 커밋. 손으로 실행하면 적은 것, 비웠으면 main 이다.
+          COMMIT: ${{ github.event.client_payload.commit || inputs.commit || 'main' }}
         run: |
-          git init -q "$RUNNER_TEMP/bcode"
-          git -C "$RUNNER_TEMP/bcode" fetch -q --depth 1 https://github.com/ghingtae/tool-rust-blueprint-bcode "$COMMIT"
-          git -C "$RUNNER_TEMP/bcode" checkout -q FETCH_HEAD
+          # 어느 글이 더 새것인지 견주려고 이력까지 받는다.
+          git clone -q -b main https://github.com/ghingtae/tool-rust-blueprint-bcode "$RUNNER_TEMP/bcode"
+          git -C "$RUNNER_TEMP/bcode" checkout -q --detach "$COMMIT"
           npm run content -- "$RUNNER_TEMP/bcode"
       - name: 픽셀 글꼴에 없는 글자 더하기
         run: |
@@ -55,4 +60,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
-        run: bash scripts/publish-content.sh "$(git -C "$RUNNER_TEMP/bcode" rev-parse --short HEAD)"
+        run: bash scripts/publish-content.sh "$RUNNER_TEMP/bcode"

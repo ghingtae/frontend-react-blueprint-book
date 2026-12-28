@@ -11,7 +11,11 @@ on_site() {
   answer=$(curl -sS --max-time 20 --retry 3 -w '\n%{http_code}' "${SITE%/}/$1?$id") || answer=$'\n000'
   code=${answer##*$'\n'}
   case "$code" in
-    200) printf '%s\n' "${answer%$'\n'*}" ;;
+    200)
+      answer=${answer%$'\n'*}
+      # 비어 있는 것은 없는 것이 아니다. 무엇이 떠 있는지 모른다.
+      printf '%s\n' "${answer:-?}"
+      ;;
     404) ;;
     *) echo "::error::지금 사이트를 읽지 못했습니다($1: $code). 잠시 뒤에 다시 실행합니다" >&2; return 1 ;;
   esac
@@ -25,12 +29,14 @@ if [ -n "$REPLACES" ]; then
     exit 1
   fi
 else
-  live=$(on_site version.txt)
+  state=$(on_site deploy.txt)
+  # 기록이 생기기 전의 사이트에는 version.txt 만 있다.
+  if [ -z "$state" ]; then state=$(on_site version.txt); fi
+  live=${state%% *}
   if [ "$live" = "$GITHUB_SHA" ]; then
     # 같은 버전을 다시 배포하면 표시를 그대로 둔다. 되돌린 적이 없다고 분명히 적혀 있을 때만 뗀다.
-    state=$(on_site deploy.txt)
     [[ "$state" =~ ^"$GITHUB_SHA"\ [0-9]+-[0-9]+$ ]] || held=" held"
-  elif [ -n "$live" ] && ! git merge-base --is-ancestor "$live" "$GITHUB_SHA"; then
+  elif [ -n "$state" ] && ! git merge-base --is-ancestor "$live" "$GITHUB_SHA"; then
     held=" held"
   fi
   if [ -n "$held" ]; then
