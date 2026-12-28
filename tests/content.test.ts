@@ -11,6 +11,7 @@ import { loadExplorer } from "@/architecture/infrastructure/assembly";
 import FIGURE_SIZES from "@/handbook/adapter/inbound/figureSizes.json";
 import { Article } from "@/handbook/adapter/inbound/Article";
 import { slugFromPath } from "@/handbook/adapter/inbound/links";
+import { parsePage } from "@/handbook/adapter/outbound/pageDocument";
 import { CONTENTS, decodePath, isInBook, pageSlug, resolveLink, wholeText } from "@/handbook/domain/page";
 import { QUESTIONS } from "@/handbook/domain/question";
 import { splitByMatch } from "@/handbook/domain/search";
@@ -72,6 +73,26 @@ describe("책", () => {
     expect(html).toContain('/blob/main/Docs/index.md#순서"');
     const outside = /href="([^"]+README[^"]+)"/.exec(raw)?.[1] ?? "";
     expect(new URL(outside).pathname).toBe("/ghingtae/tool-rust-blueprint-bcode/blob/main/C%23%20README.md");
+  });
+
+  it("주석은 보이지 않고, 주석 뒤의 큰 제목을 글의 제목으로 읽는다", () => {
+    const code = "```html\n<!-- 예시 -->\n```";
+    const page = parsePage("structure", `<!-- 손으로\n고치지 않는다. -->\n\n# 구조\n\n앞글\n\n<!-- 메모 -->\n## 폴더\n\n\`<!-- 글자 -->\`\n\n${code}\n`, "");
+    expect(page.title).toBe("구조");
+    expect(page.sections.map((section) => section.title)).toEqual(["구조", "폴더"]);
+    expect(page.markdown).not.toMatch(/고치지|메모|# 구조/);
+    // 코드로 보여 주는 주석은 글의 내용이다.
+    expect(page.markdown).toContain("`<!-- 글자 -->`");
+    expect(page.markdown).toContain(code);
+  });
+
+  // 차례에 없는 글도 주소로 열린다.
+  it.each(globSync("content/**/*.md").map((path) => path.slice("content/".length, -".md".length)))("%s 에 제목이 있고 주석이 보이지 않는다", async (slug) => {
+    const page = await handbook.readPage(slug);
+    expect(page?.title).toBeTruthy();
+    expect(page?.title).not.toBe(slug);
+    const shown = renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm], components: { code: () => null } }, page?.markdown ?? ""));
+    expect(shown).not.toContain("&lt;!--");
   });
 
   it("다른 사이트의 주소는 글로 보지 않는다", () => {
