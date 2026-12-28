@@ -43,9 +43,10 @@ git rev-parse -q --verify "$live^{commit}" >/dev/null || stop "사이트가 말�
 
 # 준비하는 동안 사람이 main 에 합쳤으면 지금 가져온 글은 옛 코드에서 시험한 것이다.
 if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
-  # GitHub 는 기다리는 실행을 하나만 남긴다. 이미 있으면 더 새 글일 수 있어 밀어내지 않는다.
+  # GitHub 는 기다리는 실행을 하나만 남긴다. 이미 있으면 밀어내지 않고, 이 글이 빠질 수 있으니 실패로 알린다.
   waiting=$(gh run list --workflow content.yml --limit 50 --json status --jq 'map(select(.status != "completed" and .status != "in_progress")) | length')
-  [ "$waiting" != 0 ] || gh workflow run content.yml --ref main -f commit="$commit"
+  [ "$waiting" = 0 ] || stop "그 사이 main 이 바뀌었고 다른 실행이 기다리고 있습니다. 그것이 끝난 뒤에도 $source 의 글이 없으면 이 실행을 다시 돌립니다"
+  gh workflow run content.yml --ref main -f commit="$commit"
   echo "그 사이 main 이 바뀌어 처음부터 다시 합니다"
   exit 0
 fi
@@ -53,16 +54,12 @@ fi
 # 옛 실행을 다시 돌리면 옛 글을 가져온다. 이미 공개한 새 글을 덮지 않는다.
 if [ -f "$record" ]; then
   before=$(cat "$record")
-  older=1
-  [ "$before" = "$commit" ] || { older=0; git -C "$bcode" merge-base --is-ancestor "$commit" "$before" || older=$?; }
-  case "$older" in
-    0)
-      echo "main 에 이미 더 새 글($before)이 있어 넘어갑니다"
-      exit 0
-      ;;
-    1) ;;
-    *) stop "어느 글이 더 새것인지 알 수 없습니다. bcode 에 $before 가 없습니다" ;;
-  esac
+  if [ "$before" != "$commit" ] && ! git -C "$bcode" merge-base --is-ancestor "$before" "$commit"; then
+    # 갈라진 커밋이거나 모르는 커밋이면 어느 쪽 글이 빠질지 알 수 없다.
+    git -C "$bcode" merge-base --is-ancestor "$commit" "$before" || stop "이미 공개한 글($before)과 $commit 가운데 어느 것이 더 새것인지 알 수 없습니다. bcode 의 main 에서 마지막 커밋으로 다시 실행합니다"
+    echo "main 에 이미 더 새 글($before)이 있어 넘어갑니다"
+    exit 0
+  fi
 fi
 
 bot="41898282+github-actions[bot]@users.noreply.github.com"
