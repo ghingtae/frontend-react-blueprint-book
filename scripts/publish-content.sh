@@ -52,14 +52,12 @@ if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
 fi
 
 # 옛 실행을 다시 돌리면 옛 글을 가져온다. 이미 공개한 새 글을 덮지 않는다.
-if [ -f "$record" ]; then
-  before=$(cat "$record")
-  if [ "$before" != "$commit" ] && ! git -C "$bcode" merge-base --is-ancestor "$before" "$commit"; then
-    # 갈라진 커밋이거나 모르는 커밋이면 어느 쪽 글이 빠질지 알 수 없다.
-    git -C "$bcode" merge-base --is-ancestor "$commit" "$before" || stop "이미 공개한 글($before)과 $commit 가운데 어느 것이 더 새것인지 알 수 없습니다. bcode 의 main 에서 마지막 커밋으로 다시 실행합니다"
-    echo "main 에 이미 더 새 글($before)이 있어 넘어갑니다"
-    exit 0
-  fi
+before=$(cat "$record") || stop "$record 가 없어 지금 글이 어느 커밋의 것인지 알 수 없습니다"
+if [ "$before" != "$commit" ] && ! git -C "$bcode" merge-base --is-ancestor "$before" "$commit"; then
+  # 갈라진 커밋이거나 모르는 커밋이면 어느 쪽 글이 빠질지 알 수 없다.
+  git -C "$bcode" merge-base --is-ancestor "$commit" "$before" || stop "이미 공개한 글($before)과 $commit 가운데 어느 것이 더 새것인지 알 수 없습니다. bcode 의 main 에서 마지막 커밋으로 다시 실행합니다"
+  echo "main 에 이미 더 새 글($before)이 있어 넘어갑니다"
+  exit 0
 fi
 
 bot="41898282+github-actions[bot]@users.noreply.github.com"
