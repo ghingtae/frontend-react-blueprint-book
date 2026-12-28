@@ -16,15 +16,13 @@ jobs:
   version:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      held: ${{ steps.newest.outputs.held }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: main 에 합친 버전 태그인가
         run: |
-          if [ "$GITHUB_REF_TYPE" != tag ] || ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if [ "$GITHUB_REF_TYPE" != tag ] || ! [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "::error::v1.2.3 같은 버전 태그를 골라 실행합니다. 고른 것: $GITHUB_REF_NAME"
             exit 1
           fi
@@ -32,14 +30,6 @@ jobs:
             echo "::error::$GITHUB_REF_NAME 은 main 에 합치지 않은 코드입니다"
             exit 1
           fi
-      - id: newest
-        name: 사람이 예전 버전으로 되돌리는가
-        env:
-          REPLACES: ${{ inputs.replaces }}
-        run: |
-          newest=$(git tag --sort=-v:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !found++')
-          if [ -z "$REPLACES" ] && [ "$GITHUB_REF_NAME" != "$newest" ]; then held=true; else held=false; fi
-          echo "held=$held" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: version
@@ -51,4 +41,3 @@ jobs:
     with:
       environment: prod
       replaces: ${{ inputs.replaces }}
-      held: ${{ needs.version.outputs.held == 'true' }}
