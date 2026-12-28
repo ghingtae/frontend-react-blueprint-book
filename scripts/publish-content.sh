@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 가져온 글을 PR 로 main 에 합치고, 버전 태그로 배포하고, develop 에도 합친다. content.yml 이 부른다.
+# 가져온 글을 PR 로 main 에 합치고, 버전 태그로 배포한다. content.yml 이 부른다.
+# develop 에는 넣지 않는다. 다음 버전을 낼 때 release 브랜치에서 main 을 합쳐 화면 코드와 함께 시험한다.
 # 단계마다 지금 상태를 보고 빠진 것만 한다. 중간에 멈췄으면 다시 실행하면 이어진다.
 #   SITE=<공개 주소> bash scripts/publish-content.sh <글을 가져온 bcode 커밋>
 set -euo pipefail
@@ -34,12 +35,6 @@ only_content_since_live() {
     stop "main 에 아직 공개하지 않은 화면 코드가 있습니다. 버전 태그를 붙여 deploy-prod 로 배포한 뒤 content 를 다시 실행합니다"
 }
 
-pull_request() { # $1 대상, $2 브랜치, $3 그 브랜치의 커밋. 합친 PR 의 주소를 $url 에 둔다
-  git push -q origin "$3:refs/heads/$2"
-  url=$(gh pr create --base "$1" --head "$2" --title "bcode $source 의 글로 바꾼다" --body "bcode $source 의 글입니다. content 워크플로가 테스트와 빌드를 통과한 뒤 만들었습니다.")
-  gh pr merge "$url" --merge --match-head-commit "$3"
-}
-
 git add -- "${paths[@]}"
 others="$(git diff HEAD --name-only -- "${code[@]}")$(git ls-files --others --exclude-standard)"
 [ -z "$others" ] || stop "글이 아닌 파일이 바뀌었습니다: $others"
@@ -49,7 +44,10 @@ branch="content/$source-${GITHUB_RUN_ID:-0}-${GITHUB_RUN_ATTEMPT:-0}"
 release=$(git rev-parse HEAD)
 if ! git diff --cached --quiet; then
   git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "bcode $source 의 글로 바꾼다"
-  pull_request main "$branch" "$(git rev-parse HEAD)"
+  head=$(git rev-parse HEAD)
+  git push -q origin "$head:refs/heads/$branch"
+  url=$(gh pr create --base main --head "$branch" --title "bcode $source 의 글로 바꾼다" --body "bcode $source 의 글입니다. content 워크플로가 테스트와 빌드를 통과한 뒤 만들었습니다.")
+  gh pr merge "$url" --merge --match-head-commit "$head"
   release=$(gh pr view "$url" --json mergeCommit --jq .mergeCommit.oid)
   git fetch -q origin main
   # 그 사이 화면 코드가 먼저 합쳐졌으면 함께 나가지 않게 멈춘다.
@@ -57,7 +55,7 @@ if ! git diff --cached --quiet; then
 fi
 
 # 배포할 수 있는 이름(v1.2.3)의 태그 가운데 가장 높은 것
-versions() { awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !found++'; }
+versions() { awk '/^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/ && !found++'; }
 started=""
 if git diff --quiet "$live" "$release" -- "${paths[@]}"; then
   echo "사이트의 글이 이미 최신입니다"
@@ -71,14 +69,10 @@ else
   fi
   failed=".headSha == \"$release\" and .status == \"completed\" and .conclusion != \"success\""
   before=$(deploys "$failed")
-  gh workflow run deploy-prod.yml --ref "$version"
+  # 그 사이 사람이 되돌렸거나 다른 버전을 배포했으면 deploy-prod 가 배포하지 않는다.
+  gh workflow run deploy-prod.yml --ref "$version" -f replaces="$live"
   started=1
   echo "$version 배포를 시작했습니다" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-fi
-
-git fetch -q origin develop
-if ! git merge-base --is-ancestor "$release" FETCH_HEAD && ! git diff --quiet FETCH_HEAD "$release" -- "${paths[@]}"; then
-  pull_request develop "$branch-develop" "$release"
 fi
 
 # 공개된 것을 보고 끝낸다. 다음 실행은 그 뒤에 시작하므로 옛 글이 나중에 덮지 않는다.

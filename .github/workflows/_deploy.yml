@@ -8,6 +8,10 @@ on:
         description: 배포할 환경. 지금은 prod 하나다
         type: string
         required: true
+      replaces:
+        description: 사이트가 이 커밋일 때만 배포한다. 비우면 보지 않는다
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -47,6 +51,18 @@ jobs:
       name: ${{ inputs.environment }}
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # 배포는 한 번에 하나만 하므로 여기서 본 것이 배포할 때까지 바뀌지 않는다.
+      - name: 사이트가 바꾸려던 그 커밋인가
+        if: inputs.replaces != ''
+        env:
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          REPLACES: ${{ inputs.replaces }}
+        run: |
+          live=$(curl -fsS --max-time 20 "$SITE/version.txt?$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")
+          if [ "$live" != "$REPLACES" ]; then
+            echo "::error::그 사이 다른 버전이 배포됐습니다(지금: $live). 덮지 않습니다"
+            exit 1
+          fi
       - id: deployment
         uses: actions/deploy-pages@v5
       - name: 사이트가 이 커밋으로 바뀌었는가

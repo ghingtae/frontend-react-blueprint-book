@@ -9,7 +9,8 @@ import { LAYERS } from "@/architecture/domain/place";
 import { filesIn, LANGUAGES } from "@/architecture/domain/structure";
 import { loadExplorer } from "@/architecture/infrastructure/assembly";
 import FIGURE_SIZES from "@/handbook/adapter/inbound/figureSizes.json";
-import { slugFromPath } from "@/handbook/adapter/inbound/links";
+import { Article } from "@/handbook/adapter/inbound/Article";
+import { decodePath, slugFromPath } from "@/handbook/adapter/inbound/links";
 import { CONTENTS, isInBook, pageSlug, resolveLink, wholeText } from "@/handbook/domain/page";
 import { QUESTIONS } from "@/handbook/domain/question";
 import { splitByMatch } from "@/handbook/domain/search";
@@ -36,16 +37,26 @@ describe("책", () => {
       if (!target) continue;
       // 차례에 없는 글은 원본(GitHub)을 연다. 원본에도 없으면 끊긴 링크다.
       expect(isInBook(target.slug) || existsSync(`content/${target.slug}.md`), href).toBe(true);
-      if (!target.hash) continue;
+      const hash = decodePath(target.hash);
+      if (!hash) continue;
       if (!isInBook(target.slug)) {
         const source = readFileSync(`content/${target.slug}.md`, "utf8");
         const html = renderToStaticMarkup(createElement(ReactMarkdown, { rehypePlugins: [rehypeSlug], remarkPlugins: [remarkGfm] }, source));
-        expect([...html.matchAll(/<h[1-6] id="([^"]+)"/g)].map(([, id]) => id), href).toContain(target.hash);
+        expect([...html.matchAll(/<h[1-6] id="([^"]+)"/g)].map(([, id]) => id), href).toContain(hash);
         continue;
       }
       const sections = (await handbook.readPage(target.slug))?.sections ?? [];
-      expect(sections.flatMap((section) => [section.id, section.bookId]), href).toContain(target.hash);
+      expect(sections.flatMap((section) => [section.id, section.bookId]), href).toContain(hash);
     }
+  });
+
+  it("차례에 없는 글로 가는 링크는 원본을, 있는 글로 가는 링크는 이 웹을 연다", async () => {
+    const page = await handbook.readPage("harness/index");
+    if (!page) throw new Error("harness/index 가 없다");
+    const markdown = "[밖](../domains/docs.md#규칙) [안](install.md#확인)";
+    const html = decodePath(renderToStaticMarkup(createElement(Article, { page: { ...page, markdown } })));
+    expect(html).toContain('href="https://github.com/ghingtae/tool-rust-blueprint-bcode/blob/main/Docs/domains/docs.md#규칙"');
+    expect(html).toContain('href="/read/harness/install#확인"');
   });
 
   it.each(QUESTIONS)("질문 “$question”의 근거 절이 있다", async ({ source }) => {

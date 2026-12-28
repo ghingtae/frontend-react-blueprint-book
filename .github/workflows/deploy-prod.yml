@@ -3,6 +3,11 @@ name: deploy-prod
 # 운영 배포. 버전 태그를 골라 손으로 실행한다. 되돌릴 때는 예전 태그(이 파일이 있는 것)를 골라 다시 실행한다.
 on:
   workflow_dispatch:
+    inputs:
+      replaces:
+        description: 사이트가 이 커밋일 때만 배포한다. content 가 쓴다. 사람은 비워 둔다
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -35,3 +40,4 @@ jobs:
     uses: ./.github/workflows/_deploy.yml
     with:
       environment: prod
+      replaces: ${{ inputs.replaces }}
