@@ -43,11 +43,19 @@ if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
 fi
 
 bot="41898282+github-actions[bot]@users.noreply.github.com"
+# $1 까지 사람이 바꾼 커밋. 병합 커밋은 합치면서 손으로 고친 것이 있을 때만 센다.
+by_people() {
+  local commits sha
+  commits=$(git log --format='%H %ae' "$live..$1" | awk -v bot="$bot" '$2 != bot { print $1 }') || return 1
+  for sha in $commits; do
+    git diff-tree -r --cc --no-commit-id --name-only "$sha" || return 1
+  done
+}
 # 글꼴처럼 글을 가져올 때 바뀌는 파일도 사람이 고쳤으면 사람이 배포한다.
 only_content_since_live() {
-  local authors
-  authors=$(git log --no-merges --format=%ae "$live..$1")
-  if ! git diff --quiet "$live" "$1" -- "${code[@]}" || [ -n "$(awk -v bot="$bot" 'NF && $0 != bot' <<<"$authors")" ]; then
+  local people
+  people=$(by_people "$1") || stop "main 의 변경을 읽지 못했습니다"
+  if ! git diff --quiet "$live" "$1" -- "${code[@]}" || [ -n "$people" ]; then
     stop "main 에 아직 공개하지 않은 사람의 변경이 있습니다. 버전 태그를 붙여 deploy-prod 로 배포한 뒤 content 를 다시 실행합니다"
   fi
 }
@@ -99,7 +107,10 @@ fi
 # 공개된 것을 보고 끝낸다. 다음 실행은 그 뒤에 시작하므로 옛 글이 나중에 덮지 않는다.
 published() {
   if [ "$(on_site)" = "$release" ]; then return 0; fi
-  local now
+  local now running
+  # 사람이 같은 버전을 따로 배포하다 취소했을 수 있다. 같은 커밋의 배포가 모두 끝나야 실패를 안다.
+  running=$(deploys ".headSha == \"$release\" and .status != \"completed\"") || return 1
+  [ "$running" = 0 ] || return 1
   now=$(deploys "$failed") || return 1
   if [ "$now" -gt "$before" ]; then stop "$version 배포가 실패했습니다. 사이트는 옛 글 그대로입니다. 원인을 고치고 content 를 다시 실행합니다"; fi
   return 1

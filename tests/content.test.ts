@@ -63,6 +63,10 @@ describe("책", () => {
     expect(new URL(outside).pathname).toBe("/ghingtae/tool-rust-blueprint-bcode/blob/main/C%23%20README.md");
   });
 
+  it("다른 사이트의 주소는 글로 보지 않는다", () => {
+    for (const href of ["https://example.org/a.md", "//example.org/a.md", "#절"]) expect(resolveLink("harness/index", href), href).toBeNull();
+  });
+
   it.each(QUESTIONS)("질문 “$question”의 근거 절이 있다", async ({ source }) => {
     const page = await handbook.readPage(source.slug);
     expect(page?.sections.map((section) => section.id)).toContain(source.section);

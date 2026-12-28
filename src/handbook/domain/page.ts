@@ -85,7 +85,7 @@ export function decodePath(text: string): string {
 
 /** 글 안의 상대 링크(../harness/rules.md#a05)가 가리키는 글을 찾는다. 글이 아니면 null 이다. */
 export function resolveLink(fromSlug: string, href: string): { slug: string; hash: string } | null {
-  if (/^[a-z]+:/i.test(href) || href.startsWith("#")) return null;
+  if (/^([a-z]+:|\/\/|#)/i.test(href)) return null;
   const [path = "", hash = ""] = href.split("#");
   if (!path.endsWith(".md")) return null;
   const segments = fromSlug.split("/").slice(0, -1);
