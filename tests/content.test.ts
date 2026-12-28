@@ -1,11 +1,11 @@
-import { globSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LAYERS } from "@/architecture/domain/place";
 import { filesIn, LANGUAGES } from "@/architecture/domain/structure";
 import { loadExplorer } from "@/architecture/infrastructure/assembly";
 import FIGURE_SIZES from "@/handbook/adapter/inbound/figureSizes.json";
 import { slugFromPath } from "@/handbook/adapter/inbound/links";
-import { CONTENTS, pageSlug, resolveLink, wholeText } from "@/handbook/domain/page";
+import { CONTENTS, isInBook, pageSlug, resolveLink, wholeText } from "@/handbook/domain/page";
 import { QUESTIONS } from "@/handbook/domain/question";
 import { splitByMatch } from "@/handbook/domain/search";
 import { handbook } from "@/handbook/infrastructure/assembly";
@@ -29,7 +29,8 @@ describe("책", () => {
     for (const [, href = ""] of page?.markdown.matchAll(/\]\(([^)\s]+)\)/g) ?? []) {
       const target = resolveLink(slug, href);
       if (!target) continue;
-      expect([...slugs, "index"], href).toContain(target.slug);
+      // 차례에 없는 글은 원본(GitHub)을 연다. 원본에도 없으면 끊긴 링크다.
+      expect(isInBook(target.slug) || existsSync(`content/${target.slug}.md`), href).toBe(true);
       if (!target.hash) continue;
       const sections = (await handbook.readPage(target.slug))?.sections ?? [];
       expect(sections.flatMap((section) => [section.id, section.bookId]), href).toContain(target.hash);

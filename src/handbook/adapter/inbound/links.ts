@@ -6,6 +6,10 @@ export const homePath = () => `${BASE}/`;
 export const pagePath = (slug: string, hash = "") => `${BASE}/read/${slug}${hash ? `#${hash}` : ""}`;
 export const figurePath = (name: string) => `${BASE}/figures/${name}`;
 
+/** 차례에 없는 글은 원본을 연다. */
+export const sourcePath = (slug: string, hash = "") =>
+  `https://github.com/ghingtae/tool-rust-blueprint-bcode/blob/main/Docs/${slug}.md${hash ? `#${hash}` : ""}`;
+
 /** 잘못 적힌 주소(%만 남은 것)도 오류를 내지 않고 적힌 그대로 읽는다. */
 export function decodePath(text: string): string {
   try {

@@ -2,20 +2,28 @@
 
 글자를 더해 테스트가 "글꼴에 없는 글자"를 알리면 다시 돌린다.
 사용법: python3 scripts/subset-fonts.py <galmuri 패키지의 dist 폴더>   (fonttools 가 필요하다)
+        python3 scripts/subset-fonts.py --check                        (빠진 한글이 있으면 1 로 끝난다)
 """
 import sys
 from pathlib import Path
 
-from fontTools import subset
-
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = Path(sys.argv[1])
 OUT = ROOT / "src/shared/ui/fonts"
 
 # 픽셀 글꼴이 그리는 글은 화면 코드와 규칙 제목에만 있다. 책의 본문은 Pretendard 다.
 sources = [*(ROOT / "src").rglob("*.ts"), *(ROOT / "src").rglob("*.tsx"), ROOT / "content/rules.toml"]
 used = {char for path in sources for char in path.read_text(encoding="utf-8") if char.isprintable()}
 used |= {chr(code) for code in range(0x20, 0x7F)}
+
+if sys.argv[1] == "--check":
+    kept = (OUT / "characters.txt").read_text(encoding="utf-8")
+    missing = sorted(char for char in used if "가" <= char <= "힣" and char not in kept)
+    print("글꼴에 없는 글자:", "".join(missing) or "없음")
+    sys.exit(bool(missing))
+
+from fontTools import subset  # noqa: E402
+
+SOURCE = Path(sys.argv[1])
 
 for name in ("Galmuri11", "Galmuri11-Bold"):
     options = subset.Options(flavor="woff", layout_features=["*"])
