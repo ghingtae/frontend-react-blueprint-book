@@ -10,7 +10,8 @@ source=${commit:0:7}
 # 지금 글을 가져온 bcode 커밋을 적어 두는 파일
 record=bcode-commit.txt
 # 글을 가져올 때 바뀌는 자리. 이 밖의 것은 화면 코드이고 사람이 배포한다.
-paths=(content public/figures src/handbook/adapter/inbound/figureSizes.json src/shared/ui/fonts "$record")
+text=(content public/figures src/handbook/adapter/inbound/figureSizes.json src/shared/ui/fonts)
+paths=("${text[@]}" "$record")
 code=(. "${paths[@]/#/:(exclude)}")
 
 stop() { echo "::error::$1"; exit 1; }
@@ -42,7 +43,9 @@ git rev-parse -q --verify "$live^{commit}" >/dev/null || stop "사이트가 말�
 
 # 준비하는 동안 사람이 main 에 합쳤으면 지금 가져온 글은 옛 코드에서 시험한 것이다.
 if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
-  gh workflow run content.yml --ref main -f commit="$commit"
+  # GitHub 는 기다리는 실행을 하나만 남긴다. 이미 있으면 더 새 글일 수 있어 밀어내지 않는다.
+  waiting=$(gh run list --workflow content.yml --limit 50 --json status --jq 'map(select(.status != "completed" and .status != "in_progress")) | length')
+  [ "$waiting" != 0 ] || gh workflow run content.yml --ref main -f commit="$commit"
   echo "그 사이 main 이 바뀌어 처음부터 다시 합니다"
   exit 0
 fi
@@ -50,10 +53,16 @@ fi
 # 옛 실행을 다시 돌리면 옛 글을 가져온다. 이미 공개한 새 글을 덮지 않는다.
 if [ -f "$record" ]; then
   before=$(cat "$record")
-  if [ "$before" != "$commit" ] && git -C "$bcode" merge-base --is-ancestor "$commit" "$before"; then
-    echo "main 에 이미 더 새 글($before)이 있어 넘어갑니다"
-    exit 0
-  fi
+  older=1
+  [ "$before" = "$commit" ] || { older=0; git -C "$bcode" merge-base --is-ancestor "$commit" "$before" || older=$?; }
+  case "$older" in
+    0)
+      echo "main 에 이미 더 새 글($before)이 있어 넘어갑니다"
+      exit 0
+      ;;
+    1) ;;
+    *) stop "어느 글이 더 새것인지 알 수 없습니다. bcode 에 $before 가 없습니다" ;;
+  esac
 fi
 
 bot="41898282+github-actions[bot]@users.noreply.github.com"
@@ -74,12 +83,9 @@ only_content_since_live() {
   fi
 }
 
-git add -- "${paths[@]/#$record/content}"
-# 글이 그대로면 적지 않는다. 커밋 번호만 바뀌었다고 배포하지 않는다.
-if ! git diff --cached --quiet; then
-  echo "$commit" >"$record"
-  git add -- "$record"
-fi
+# 글이 그대로여도 적는다. 글을 넣었다가 뺀 뒤에 옛 실행을 다시 돌리면 뺀 글이 돌아온다.
+echo "$commit" >"$record"
+git add -- "${paths[@]}"
 others="$(git diff HEAD --name-only -- "${code[@]}")$(git ls-files --others --exclude-standard)"
 [ -z "$others" ] || stop "글이 아닌 파일이 바뀌었습니다: $others"
 only_content_since_live HEAD
@@ -105,7 +111,8 @@ fi
 # 배포할 수 있는 이름(v1.2.3)의 태그 가운데 가장 높은 것
 versions() { awk '/^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/ && !found++'; }
 started=""
-if git diff --quiet "$live" "$release" -- "${paths[@]}"; then
+# 커밋 번호만 바뀌었으면 배포하지 않는다.
+if git diff --quiet "$live" "$release" -- "${text[@]}"; then
   echo "사이트의 글이 이미 최신입니다"
 else
   version=$(git tag --points-at "$release" --sort=-v:refname | versions)

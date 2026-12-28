@@ -43,6 +43,10 @@ jobs:
           # 어느 글이 더 새것인지 견주려고 이력까지 받는다.
           git clone -q -b main https://github.com/ghingtae/tool-rust-blueprint-bcode "$RUNNER_TEMP/bcode"
           git -C "$RUNNER_TEMP/bcode" checkout -q --detach "$COMMIT"
+          if ! git -C "$RUNNER_TEMP/bcode" merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::bcode 의 main 에 합치지 않은 글입니다: $COMMIT"
+            exit 1
+          fi
           npm run content -- "$RUNNER_TEMP/bcode"
       - name: 픽셀 글꼴에 없는 글자 더하기
         run: |
