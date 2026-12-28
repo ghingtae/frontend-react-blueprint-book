@@ -5,7 +5,17 @@
 #   SITE=<공개 주소> REPLACES=<바꾸려는 기록. 사람이 배포하면 빈 값> bash scripts/deploy-record.sh
 set -euo pipefail
 id="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-on_site() { curl -fsS --max-time 20 --retry 3 "${SITE%/}/$1?$id"; }
+# 사이트의 파일 $1. 없으면(404) 빈 글이다. 답을 듣지 못한 것을 없다고 보지 않는다.
+on_site() {
+  local answer code
+  answer=$(curl -sS --max-time 20 --retry 3 -w '\n%{http_code}' "${SITE%/}/$1?$id") || answer=$'\n000'
+  code=${answer##*$'\n'}
+  case "$code" in
+    200) printf '%s\n' "${answer%$'\n'*}" ;;
+    404) ;;
+    *) echo "::error::지금 사이트를 읽지 못했습니다($1: $code). 잠시 뒤에 다시 실행합니다" >&2; return 1 ;;
+  esac
+}
 
 held=""
 if [ -n "$REPLACES" ]; then
@@ -15,13 +25,12 @@ if [ -n "$REPLACES" ]; then
     exit 1
   fi
 else
-  # 사이트가 고장 나도 사람은 배포할 수 있어야 한다. 무엇이 떠 있는지 모르면 되돌리는 것으로 본다.
-  live=$(on_site version.txt) || live=""
+  live=$(on_site version.txt)
   if [ "$live" = "$GITHUB_SHA" ]; then
-    # 같은 버전을 다시 배포하면 표시를 그대로 둔다.
-    state=$(on_site deploy.txt) || state="held"
-    if [[ "$state" = *held ]]; then held=" held"; fi
-  elif [ -z "$live" ] || ! git merge-base --is-ancestor "$live" "$GITHUB_SHA"; then
+    # 같은 버전을 다시 배포하면 표시를 그대로 둔다. 되돌린 적이 없다고 분명히 적혀 있을 때만 뗀다.
+    state=$(on_site deploy.txt)
+    [[ "$state" =~ ^"$GITHUB_SHA"\ [0-9]+-[0-9]+$ ]] || held=" held"
+  elif [ -n "$live" ] && ! git merge-base --is-ancestor "$live" "$GITHUB_SHA"; then
     held=" held"
   fi
   if [ -n "$held" ]; then

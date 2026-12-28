@@ -31,8 +31,13 @@ jobs:
           cache: npm
       - run: npm ci
       - name: 글 가져오기
+        env:
+          # bcode 가 배포한 버전의 글인지 확인하고 보낸 커밋. 손으로 실행하면 main 이다.
+          COMMIT: ${{ github.event.client_payload.commit || 'main' }}
         run: |
-          git clone -q --depth 1 -b main https://github.com/ghingtae/tool-rust-blueprint-bcode "$RUNNER_TEMP/bcode"
+          git init -q "$RUNNER_TEMP/bcode"
+          git -C "$RUNNER_TEMP/bcode" fetch -q --depth 1 https://github.com/ghingtae/tool-rust-blueprint-bcode "$COMMIT"
+          git -C "$RUNNER_TEMP/bcode" checkout -q FETCH_HEAD
           npm run content -- "$RUNNER_TEMP/bcode"
       - name: 픽셀 글꼴에 없는 글자 더하기
         run: |

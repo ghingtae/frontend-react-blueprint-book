@@ -32,7 +32,9 @@ describe("책", () => {
   it.each(slugs)("%s 를 읽고, 다른 글로 가는 링크가 모두 있는 글을 가리킨다", async (slug) => {
     const page = await handbook.readPage(slug);
     expect(page?.title).toBeTruthy();
-    for (const [, href = ""] of page?.markdown.matchAll(/\]\(([^)\s]+)(?:\s+["'(][^\n]*?["')])?\)/g) ?? []) {
+    // 코드 안의 예시를 빼고 참조형 링크를 넣으려고, 화면처럼 그린 것에서 찾는다.
+    const drawn = renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm] }, page?.markdown ?? ""));
+    for (const [, href = ""] of drawn.matchAll(/<a href="([^"]*)"/g)) {
       const target = resolveLink(slug, href);
       // Docs 폴더 밖의 파일은 여기에 없다. bcode 의 테스트가 본다.
       if (!target || target.slug.startsWith("../")) continue;

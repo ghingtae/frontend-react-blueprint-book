@@ -44,12 +44,12 @@ if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
 fi
 
 bot="41898282+github-actions[bot]@users.noreply.github.com"
-# $1 까지 사람이 바꾼 커밋. 병합 커밋은 합치면서 손으로 고친 것이 있을 때만 센다.
+# $1 까지 사람이 바꾼 글과 글꼴. 화면 코드는 아래에서 결과로 견준다. 병합 커밋은 합치면서 손으로 고친 것이 있을 때만 센다.
 by_people() {
   local commits sha
   commits=$(git log --format='%H %ae' "$live..$1" | awk -v bot="$bot" '$2 != bot { print $1 }') || return 1
   for sha in $commits; do
-    git diff-tree -r --cc --no-commit-id --name-only "$sha" || return 1
+    git diff-tree -r --cc --no-commit-id --name-only "$sha" -- "${paths[@]}" || return 1
   done
 }
 # 글꼴처럼 글을 가져올 때 바뀌는 파일도 사람이 고쳤으면 사람이 배포한다.
