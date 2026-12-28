@@ -70,7 +70,8 @@ only_content_since_live() {
 
 # 글이 그대로여도 적는다. 글을 넣었다가 뺀 뒤에 옛 실행을 다시 돌리면 뺀 글이 돌아온다.
 echo "$commit" >"$record"
-git add -- "${paths[@]}"
+# 글의 폴더 이름이 .gitignore 와 겹쳐도(dist/ 등) 빠뜨리지 않는다.
+git add -f -- "${paths[@]}"
 others="$(git diff HEAD --name-only -- "${code[@]}")$(git ls-files --others --exclude-standard)"
 [ -z "$others" ] || stop "글이 아닌 파일이 바뀌었습니다: $others"
 only_content_since_live HEAD

@@ -37,7 +37,7 @@ describe("책", () => {
     const a = ({ href = "" }) => (links.push(href), null);
     const img = ({ src = "" }) => {
       // 그림은 methodology/Figures 의 것만 가져온다.
-      const file = `public/figures/${decodePath(src.split("/").pop() ?? "")}`;
+      const file = `public/figures/${decodePath(new URL(src, "https://book/").pathname.split("/").pop() ?? "")}`;
       expect(statSync(file, { throwIfNoEntry: false })?.isFile() ?? false, src || "주소가 빈 그림").toBe(true);
       return null;
     };
