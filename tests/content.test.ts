@@ -1,4 +1,4 @@
-import { existsSync, globSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync, statSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
@@ -37,7 +37,8 @@ describe("책", () => {
     const a = ({ href = "" }) => (links.push(href), null);
     const img = ({ src = "" }) => {
       // 그림은 methodology/Figures 의 것만 가져온다.
-      expect(existsSync(`public/figures/${src.split("/").pop()}`), src).toBe(true);
+      const file = `public/figures/${decodePath(src.split("/").pop() ?? "")}`;
+      expect(statSync(file, { throwIfNoEntry: false })?.isFile() ?? false, src || "주소가 빈 그림").toBe(true);
       return null;
     };
     renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm], components: { a, img } }, page?.markdown ?? ""));

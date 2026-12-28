@@ -61,7 +61,8 @@ bot="41898282+github-actions[bot]@users.noreply.github.com"
 # $1 에 사람이 바꾸고 아직 배포하지 않은 것이 있으면 멈춘다. 글과 글꼴은 이 워크플로가 마지막으로 넣은 그대로여야 한다.
 only_content_since_live() {
   local ours
-  ours=$(git log --no-merges --topo-order --fixed-strings --author="$bot" --format=%H -1 "$live..$1" -- "${paths[@]}") || stop "main 의 변경을 읽지 못했습니다"
+  # --full-history 가 없으면 git 은 병합하며 버린 쪽의 커밋을 건너뛴다.
+  ours=$(git log --no-merges --full-history --topo-order --fixed-strings --author="$bot" --format=%H -1 "$live..$1" -- "${paths[@]}") || stop "main 의 변경을 읽지 못했습니다"
   if ! git diff --quiet "$live" "$1" -- "${code[@]}" || ! git diff --quiet "${ours:-$live}" "$1" -- "${paths[@]}"; then
     stop "main 에 아직 공개하지 않은 사람의 변경이 있습니다. 버전 태그를 붙여 deploy-prod 로 배포한 뒤 content 를 다시 실행합니다"
   fi
