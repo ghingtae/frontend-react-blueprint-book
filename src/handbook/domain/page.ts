@@ -74,13 +74,22 @@ export function neighbors(slug: string): { previous: PageLink | null; next: Page
   return { previous: ORDER[index - 1] ?? null, next: ORDER[index + 1] ?? null };
 }
 
+/** 잘못 적힌 주소(%만 남은 것)도 오류를 내지 않고 적힌 그대로 읽는다. */
+export function decodePath(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
 /** 글 안의 상대 링크(../harness/rules.md#a05)가 가리키는 글을 찾는다. 글이 아니면 null 이다. */
 export function resolveLink(fromSlug: string, href: string): { slug: string; hash: string } | null {
   if (/^[a-z]+:/i.test(href) || href.startsWith("#")) return null;
   const [path = "", hash = ""] = href.split("#");
   if (!path.endsWith(".md")) return null;
   const segments = fromSlug.split("/").slice(0, -1);
-  for (const part of path.slice(0, -3).split("/")) {
+  for (const part of decodePath(path.slice(0, -3)).split("/")) {
     // Docs 폴더 밖(../README)이면 .. 을 남긴다.
     if (part === ".." && segments.length > 0 && segments.at(-1) !== "..") segments.pop();
     else if (part !== ".") segments.push(part);

@@ -10,8 +10,8 @@ import { filesIn, LANGUAGES } from "@/architecture/domain/structure";
 import { loadExplorer } from "@/architecture/infrastructure/assembly";
 import FIGURE_SIZES from "@/handbook/adapter/inbound/figureSizes.json";
 import { Article } from "@/handbook/adapter/inbound/Article";
-import { decodePath, slugFromPath } from "@/handbook/adapter/inbound/links";
-import { CONTENTS, isInBook, pageSlug, resolveLink, wholeText } from "@/handbook/domain/page";
+import { slugFromPath } from "@/handbook/adapter/inbound/links";
+import { CONTENTS, decodePath, isInBook, pageSlug, resolveLink, wholeText } from "@/handbook/domain/page";
 import { QUESTIONS } from "@/handbook/domain/question";
 import { splitByMatch } from "@/handbook/domain/search";
 import { handbook } from "@/handbook/infrastructure/assembly";
@@ -37,11 +37,11 @@ describe("책", () => {
       // Docs 폴더 밖의 파일은 여기에 없다. bcode 의 테스트가 본다.
       if (!target || target.slug.startsWith("../")) continue;
       // 차례에 없는 글은 원본(GitHub)을 연다. 원본에도 없으면 끊긴 링크다.
-      expect(isInBook(target.slug) || existsSync(`content/${decodePath(target.slug)}.md`), href).toBe(true);
+      expect(isInBook(target.slug) || existsSync(`content/${target.slug}.md`), href).toBe(true);
       const hash = decodePath(target.hash);
       if (!hash) continue;
       if (!isInBook(target.slug)) {
-        const source = readFileSync(`content/${decodePath(target.slug)}.md`, "utf8");
+        const source = readFileSync(`content/${target.slug}.md`, "utf8");
         const html = renderToStaticMarkup(createElement(ReactMarkdown, { rehypePlugins: [rehypeSlug], remarkPlugins: [remarkGfm] }, source));
         expect([...html.matchAll(/<h[1-6] id="([^"]+)"/g)].map(([, id]) => id), href).toContain(hash);
         continue;
@@ -54,7 +54,7 @@ describe("책", () => {
   it("차례에 없는 글로 가는 링크는 원본을, 있는 글로 가는 링크는 이 웹을 연다", async () => {
     const page = await handbook.readPage("harness/index");
     if (!page) throw new Error("harness/index 가 없다");
-    const markdown = "[밖](../domains/docs.md#규칙) [안](install.md#확인) [폴더 밖](../../README.md#bcode)";
+    const markdown = "[밖](../domains/docs.md#규칙) [안](%69nstall.md#확인) [폴더 밖](../../README.md#bcode)";
     const html = decodePath(renderToStaticMarkup(createElement(Article, { page: { ...page, markdown } })));
     expect(html).toContain('href="https://github.com/ghingtae/tool-rust-blueprint-bcode/blob/main/Docs/domains/docs.md#규칙"');
     expect(html).toContain('href="/read/harness/install#확인"');

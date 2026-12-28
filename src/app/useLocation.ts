@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { currentPlace, type Destination, isReadingPlace, noteScroll, type Place, scrollToDestination } from "@/app/scrollTo";
 import { readStored, writeStored } from "@/core/platform/browserStorage";
-import { decodePath } from "@/handbook/adapter/inbound/links";
+import { decodePath } from "@/handbook/domain/page";
 
 // 방문 기록마다 읽던 자리를 기억한다. 새로고침해도 남게 sessionStorage 에 옮겨 둔다.
 const STORAGE = "blueprint:places";

@@ -28,12 +28,25 @@ no_deploy_running() { local running; running=$(deploys '.status != "completed"')
 until_true no_deploy_running
 # 태그가 있어도 배포하지 않았거나 되돌렸을 수 있다. 사이트가 말하는 커밋만 믿는다.
 live=$(on_site) || stop "사이트의 버전을 읽지 못했습니다"
+# 어느 배포가 만든 사이트인가. 배포했다가 되돌리면 커밋은 같아도 이것은 다르다. 이것을 적기 전의 사이트에는 없다.
+deployed_by=$(curl -fsS --max-time 20 "${SITE%/}/deploy.txt?$RANDOM$RANDOM" || true)
+git fetch -q --tags origin main
 git rev-parse -q --verify "$live^{commit}" >/dev/null || stop "사이트가 말하는 커밋을 모릅니다: $live"
 
-# 사람이 되돌린 것을 다시 공개하지 않는다. 지금 사이트보다 뒤의 커밋이 공개된 적이 있으면 되돌린 것이다.
-shipped=$(gh run list --workflow deploy-prod.yml --status success --limit 200 --json headSha --jq '.[].headSha')
-for sha in $shipped; do
-  if [ "$sha" != "$live" ] && git merge-base --is-ancestor "$live" "$sha"; then
+# 준비하는 동안 사람이 main 에 합쳤으면 지금 가져온 글은 옛 코드에서 시험한 것이다.
+if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
+  gh workflow run content.yml --ref main
+  echo "그 사이 main 이 바뀌어 처음부터 다시 합니다"
+  exit 0
+fi
+
+# 사람이 되돌린 것을 다시 공개하지 않는다. 뒤의 버전을 배포하고 나서 지금 버전을 다시 배포했으면 되돌린 것이다.
+# 마지막 확인만 실패한 배포도 공개됐을 수 있어 성공했는지는 보지 않는다.
+later=""
+for sha in $(gh run list --workflow deploy-prod.yml --limit 200 --json headSha --jq '.[].headSha'); do # 새것부터
+  if [ "$sha" = "$live" ]; then
+    later=1
+  elif [ -n "$later" ] && git merge-base --is-ancestor "$live" "$sha"; then
     stop "사람이 사이트를 예전 버전으로 되돌려 두었습니다. 문제를 고친 새 버전을 deploy-prod 로 직접 배포하면 다시 저절로 공개합니다"
   fi
 done
@@ -87,7 +100,7 @@ else
   failed=".headSha == \"$release\" and .status == \"completed\" and .conclusion != \"success\""
   before=$(deploys "$failed")
   # 그 사이 사람이 되돌렸거나 다른 버전을 배포했으면 deploy-prod 가 배포하지 않는다.
-  gh workflow run deploy-prod.yml --ref "$version" -f replaces="$live"
+  gh workflow run deploy-prod.yml --ref "$version" -f replaces="$live $deployed_by"
   started=1
   echo "$version 배포를 시작했습니다" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 fi

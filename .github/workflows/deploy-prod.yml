@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       replaces:
-        description: 사이트가 이 커밋일 때만 배포한다. content 가 쓴다. 사람은 비워 둔다
+        description: 사이트가 이것(커밋과 배포 번호)일 때만 배포한다. content 가 쓴다. 사람은 비워 둔다
         type: string
         default: ""
 
