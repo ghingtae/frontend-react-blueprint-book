@@ -43,9 +43,6 @@ git rev-parse -q --verify "$live^{commit}" >/dev/null || stop "사이트가 말�
 
 # 준비하는 동안 사람이 main 에 합쳤으면 지금 가져온 글은 옛 코드에서 시험한 것이다.
 if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
-  # GitHub 는 기다리는 실행을 하나만 남긴다. 이미 있으면 밀어내지 않고, 이 글이 빠질 수 있으니 실패로 알린다.
-  waiting=$(gh run list --workflow content.yml --limit 50 --json status --jq 'map(select(.status != "completed" and .status != "in_progress")) | length')
-  [ "$waiting" = 0 ] || stop "그 사이 main 이 바뀌었고 다른 실행이 기다리고 있습니다. 그것이 끝난 뒤에도 $source 의 글이 없으면 이 실행을 다시 돌립니다"
   gh workflow run content.yml --ref main -f commit="$commit"
   echo "그 사이 main 이 바뀌어 처음부터 다시 합니다"
   exit 0
@@ -61,19 +58,11 @@ if [ "$before" != "$commit" ] && ! git -C "$bcode" merge-base --is-ancestor "$be
 fi
 
 bot="41898282+github-actions[bot]@users.noreply.github.com"
-# $1 까지 사람이 바꾼 글과 글꼴. 화면 코드는 아래에서 결과로 견준다. 병합 커밋은 합치면서 손으로 고친 것이 있을 때만 센다.
-by_people() {
-  local commits sha
-  commits=$(git log --format='%H %ae' "$live..$1" | awk -v bot="$bot" '$2 != bot { print $1 }') || return 1
-  for sha in $commits; do
-    git diff-tree -r --cc --no-commit-id --name-only "$sha" -- "${paths[@]}" || return 1
-  done
-}
-# 글꼴처럼 글을 가져올 때 바뀌는 파일도 사람이 고쳤으면 사람이 배포한다.
+# $1 에 사람이 바꾸고 아직 배포하지 않은 것이 있으면 멈춘다. 글과 글꼴은 이 워크플로가 마지막으로 넣은 그대로여야 한다.
 only_content_since_live() {
-  local people
-  people=$(by_people "$1") || stop "main 의 변경을 읽지 못했습니다"
-  if ! git diff --quiet "$live" "$1" -- "${code[@]}" || [ -n "$people" ]; then
+  local ours
+  ours=$(git log --no-merges --topo-order --fixed-strings --author="$bot" --format=%H -1 "$live..$1" -- "${paths[@]}") || stop "main 의 변경을 읽지 못했습니다"
+  if ! git diff --quiet "$live" "$1" -- "${code[@]}" || ! git diff --quiet "${ours:-$live}" "$1" -- "${paths[@]}"; then
     stop "main 에 아직 공개하지 않은 사람의 변경이 있습니다. 버전 태그를 붙여 deploy-prod 로 배포한 뒤 content 를 다시 실행합니다"
   fi
 }

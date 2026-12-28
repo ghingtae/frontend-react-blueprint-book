@@ -29,13 +29,18 @@ describe("구조 탐색기", () => {
 describe("책", () => {
   const slugs = CONTENTS.flatMap((group) => group.pages.map((page) => page.slug));
 
-  it.each(slugs)("%s 를 읽고, 다른 글로 가는 링크가 모두 있는 글을 가리킨다", async (slug) => {
+  it.each(slugs)("%s 를 읽고, 링크와 그림이 모두 있는 것을 가리킨다", async (slug) => {
     const page = await handbook.readPage(slug);
     expect(page?.title).toBeTruthy();
     // 코드 안의 예시를 빼고 참조형 링크를 넣으려고, 화면처럼 그린 것에서 찾는다.
     const links: string[] = [];
     const a = ({ href = "" }) => (links.push(href), null);
-    renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm], components: { a } }, page?.markdown ?? ""));
+    const img = ({ src = "" }) => {
+      // 그림은 methodology/Figures 의 것만 가져온다.
+      expect(existsSync(`public/figures/${src.split("/").pop()}`), src).toBe(true);
+      return null;
+    };
+    renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm], components: { a, img } }, page?.markdown ?? ""));
     for (const href of links) {
       const target = resolveLink(slug, href);
       // Docs 폴더 밖의 파일은 여기에 없다. bcode 의 테스트가 본다.
